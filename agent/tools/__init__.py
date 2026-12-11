@@ -28,8 +28,31 @@ TINY_TOOLS = [
     "undo_last", "run_terminal", "ask_user",
 ]
 
+# Familles d'outils, choisies selon la tâche : un 3B-4B se trompe d'outil
+# quand il en voit trop, et un 3B écrit dans un fichier sur une simple demande
+# de recherche (mesuré).
+TOOL_GROUPS: dict[str, set[str]] = {
+    "read": {"list_dir", "read_file", "code_search", "show_lines", "glob"},
+    "modify": {"write_file", "str_replace", "insert_lines", "apply_patch",
+               "insert_after", "replace_line", "delete_line", "undo_last"},
+    "exec": {"run_terminal", "run_background", "read_process", "stop_process"},
+    "plan": {"todo_write"},
+}
+# ask_user reste toujours disponible : poser une question n'écrit rien.
+ALWAYS_TOOLS = {"ask_user"}
+
 __all__ = ["build_registry", "ToolContext", "Registry", "CORE_TOOLS",
-           "PATCH_TOOLS", "TINY_TOOLS"]
+           "PATCH_TOOLS", "TINY_TOOLS", "TOOL_GROUPS", "ALWAYS_TOOLS",
+           "tools_for"]
+
+
+def tools_for(categories: set[str], expose: list[str]) -> list[str]:
+    """Garde, dans `expose`, les outils des catégories demandées."""
+    allowed = set(ALWAYS_TOOLS)
+    for name in categories:
+        allowed |= TOOL_GROUPS.get(name, set())
+    kept = [name for name in expose if name in allowed]
+    return kept or list(expose)
 
 
 def build_registry() -> Registry:

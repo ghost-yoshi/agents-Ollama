@@ -36,6 +36,19 @@ check("remplace -> task",
 check("plan si 2 verbes", router.should_plan("Lis main.py puis corrige le bug"))
 check("pas de plan si court", not router.should_plan("Lis main.py"))
 
+print("== catégories d'outils ==")
+check("recherche -> lecture seule",
+      router.tool_categories("cherche où est défini ask_user") == {"read"})
+modif = router.tool_categories("remplace hello par salut dans a.txt")
+check("remplacement -> modify", "modify" in modif and "exec" not in modif)
+check("lancement -> exec", "exec" in router.tool_categories("lance les tests"))
+check("lecture + modification possible",
+      router.tool_categories("crée un fichier puis relis-le")
+      == {"read", "modify"})
+check("plan seulement si demandé",
+      "plan" not in router.tool_categories("lis main.py puis corrige")
+      and "plan" in router.tool_categories("lis main.py puis corrige", want_plan=True))
+
 print("== fallback ==")
 raw = '```json\n{"name": "read_file", "arguments": {"path": "a.txt"}}\n```'
 calls = fallback.parse(raw)

@@ -12,7 +12,7 @@ from .log import Logger
 from .models import ChatResponse, OllamaClient, ToolCall
 from .safety.path_jail import SecurityError
 from .safety.validate import coerce, validate_arguments
-from .tools import CORE_TOOLS, Registry, ToolContext
+from .tools import CORE_TOOLS, Registry, ToolContext, tools_for
 
 
 def _invalid_call_attempt(text: str, tool_names: list[str] | None = None) -> bool:
@@ -71,11 +71,11 @@ class Agent:
         self.max_steps = max_steps
 
     # -- helpers -----------------------------------------------------------
-    def _signatures(self) -> str:
+    def _signatures(self, names: list[str] | None = None) -> str:
         """Rappel compact des arguments, que les petits modèles suivent mieux
         que les schémas JSON complets."""
         rendered = []
-        for name in self.expose:
+        for name in (names or self.expose):
             tool = self.registry.get(name)
             if not tool:
                 continue
@@ -85,9 +85,10 @@ class Agent:
             rendered.append(f"{name}({args})" if args else f"{name}()")
         return " ; ".join(rendered)
 
-    def _system_task(self, plan: str) -> str:
+    def _system_task(self, plan: str, tools: list[str] | None = None) -> str:
+        names = tools or self.expose
         system = config.SYSTEM_TASK_TEMPLATE.format(
-            tools=", ".join(self.expose), signatures=self._signatures(),
+            tools=", ".join(names), signatures=self._signatures(names),
             plan=plan or "(aucun plan)")
         if (any(tag in self.executor_model.lower() for tag in config.NO_THINK_MODELS)
                 and config.NO_THINK_MARKER):
@@ -114,11 +115,13 @@ class Agent:
                           wall_s=round(response.wall_s, 2), plan=response.content[:300])
         return response.content.strip()
 
-    def _execute(self, call: ToolCall) -> str:
+    def _execute(self, call: ToolCall, tools: list[str] | None = None) -> str:
+        names = tools or self.expose
         tool = self.registry.get(call.name)
-        if tool is None:
+        if tool is None or call.name not in names:
             raise SecurityError(
-                f"outil inconnu: {call.name}. Outils disponibles: {', '.join(self.expose)}")
+                f"outil inconnu ou indisponible pour cette tâche: {call.name}. "
+                f"Outils disponibles: {', '.join(names)}")
         arguments = coerce(call.arguments or {}, tool.parameters)
         validate_arguments(tool.parameters, arguments)
         return tool.func(self.context, **arguments)
@@ -146,13 +149,19 @@ class Agent:
             return TurnResult(mode="chat", content=response.content or "(réponse vide)")
 
         plan = self._plan(user_message)
+        # Un 3B se trompe d'outil quand la liste est longue : on ne lui donne
+        # que les familles utiles à cette demande (voir router.tool_categories).
+        categories = router.tool_categories(plan or user_message, want_plan=bool(plan))
+        expose = tools_for(categories, self.expose)
+        self.logger.event("TOOLSET", categories=",".join(sorted(categories)),
+                          tools=",".join(expose))
         messages: list[dict[str, Any]] = [
-            {"role": "system", "content": self._system_task(plan)},
+            {"role": "system", "content": self._system_task(plan, expose)},
         ]
         messages += (history or [])[-config.KEEP_LAST_TURNS * 2:]
         messages.append({"role": "user", "content": user_message})
 
-        definitions = self.registry.definitions(self.expose)
+        definitions = self.registry.definitions(expose)
         executed: list[str] = []
         used_fallback = False
         truncated = False
@@ -191,7 +200,7 @@ class Agent:
 
             if not calls:
                 text = response.content.strip()
-                if text and _invalid_call_attempt(text, self.expose):
+                if text and _invalid_call_attempt(text, expose):
                     malformed_attempts += 1
                     self.logger.event("MALFORMED_CALL", attempt=malformed_attempts,
                                       out=text[:200])
@@ -255,7 +264,7 @@ class Agent:
                     continue
 
                 try:
-                    result = self._execute(call)
+                    result = self._execute(call, expose)
                     ok = True
                 except SecurityError as exc:
                     result, ok = f"ERREUR: {exc}", False
@@ -297,7 +306,7 @@ class Agent:
         final = self.client.chat(self.executor_model, messages, tools=None)
         text = final.content.strip()
         if (not text or fallback.looks_like_call(text)
-                or _invalid_call_attempt(text, self.expose)):
+                or _invalid_call_attempt(text, expose)):
             text = ("La tâche n'a pas pu être terminée : les appels d'outils n'ont "
                     "pas convergé. Derniers outils tentés : "
                     + (", ".join(executed[-4:]) or "aucun")

@@ -21,6 +21,53 @@ TASK_VERBS = (
     "test", "check", "list", "show", "open", "move", "apply", "patch", "commit",
 )
 
+# Familles d'actions, pour ne donner à l'executor que les outils utiles.
+READ_WORDS = (
+    "lis", "lire", "lit", "affiche", "montre", "liste", "cherche", "chercher",
+    "trouve", "où est", "ou est", "défini", "defini", "définie", "contenu",
+    "explore", "inspecte", "compte", "read", "show", "list", "search", "find",
+    "grep",
+)
+MODIFY_WORDS = (
+    "écris", "ecris", "écrire", "crée", "creer", "créé", "modifie", "modifier",
+    "remplace", "remplacer", "ajoute", "ajouter", "supprime", "supprimer", "édite",
+    "edite", "corrige", "corriger", "renomme", "refactor", "refactorise", "déplace",
+    "write", "create", "edit", "replace", "delete", "remove", "fix", "add",
+    "update", "rename", "patch", "apply",
+)
+EXEC_WORDS = (
+    "exécute", "execute", "lance", "lancer", "installe", "compile", "teste",
+    "tester", "vérifie", "verifie", "run", "exec", "build", "install", "test",
+    "check",
+)
+
+
+def _has_word(text: str, words: tuple[str, ...]) -> bool:
+    for word in words:
+        if re.search(r"(?<!\w)" + re.escape(word) + r"(?!\w)", text, re.I):
+            return True
+    return False
+
+
+def tool_categories(text: str, want_plan: bool = False) -> set[str]:
+    """Catégories d'outils utiles : read, modify, exec, plan.
+
+    `read` est toujours inclus : sans lecture, aucun outil d'édition ne peut
+    fonctionner (la garde exige un fichier lu). `plan` n'est ajouté que si le
+    planner a réellement produit un plan : sinon, un 3B écrit des todos au lieu
+    de chercher la réponse (mesuré).
+    """
+    source = text or ""
+    groups = {"read"}
+    if _has_word(source, MODIFY_WORDS):
+        groups.add("modify")
+    if _has_word(source, EXEC_WORDS):
+        groups.add("exec")
+    if want_plan:
+        groups.add("plan")
+    return groups
+
+
 _VERB_PATTERN = re.compile(r"\b(" + "|".join(TASK_VERBS) + r")\b", re.I)
 _CODE_FENCE = re.compile(r"```")
 _PATH_LIKE = re.compile(

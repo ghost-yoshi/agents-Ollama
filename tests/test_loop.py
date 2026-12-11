@@ -67,6 +67,16 @@ with tempfile.TemporaryDirectory() as tmp:
     check("réponse finale forcée sans outil", client.requests[-1]["tools"] is None)
     check("texte final conservé", "Terminé" in result.content)
 
+    print("== outils filtrés par catégorie ==")
+    client = FakeClient([reply("Rien trouvé.")])
+    agent = make_agent(root, client, interactive=False, auto_approve=True)
+    agent.handle("cherche où est défini ask_user")
+    names = [t["function"]["name"] for t in client.requests[0]["tools"]]
+    check("tâche de lecture : pas d'outil d'écriture",
+          "write_file" not in names and "str_replace" not in names)
+    check("tâche de lecture : code_search présent", "code_search" in names)
+    check("ask_user toujours présent", "ask_user" in names)
+
     print("== refus utilisateur ==")
     risky = ToolCall("run_terminal", {"command": "htop"})
     client = FakeClient([reply(calls=[risky]), reply(calls=[risky]),
