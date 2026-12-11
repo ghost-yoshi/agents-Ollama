@@ -67,6 +67,8 @@ NO_THINK_MODELS = ("qwen3",)
 
 # Nombre d'échecs identiques tolérés avant d'abandonner une piste.
 MAX_REPEATED_FAILURES = 2
+# Nombre de répétitions d'un appel déjà réussi avant de forcer la réponse.
+MAX_REPETITIONS = 2
 # Nombre d'échecs distincts tolérés sur un même tour avant d'arrêter la boucle.
 MAX_DISTINCT_FAILURES = 4
 

@@ -158,10 +158,18 @@ class Agent:
         truncated = False
         failure_counts: dict[str, int] = {}
         distinct_failures: set[str] = set()
+        # Couples (outil, arguments) déjà exécutés dans cette tâche, avec un
+        # extrait du résultat : rejouer le même appel ne donne rien de neuf.
+        executed_cache: dict[str, str] = {}
+        refused: set[str] = set()
+        repetitions = 0
+        force_final = False
+        steps_used = 0
         stop_reason = ""
         malformed_attempts = 0
 
         for step in range(1, self.max_steps + 1):
+            steps_used = step
             messages, trimmed = window.trim(messages)
             if trimmed:
                 truncated = True
@@ -208,6 +216,33 @@ class Agent:
                 signature = call.name + ":" + repr(sorted(call.arguments.items()))
                 self.logger.tool_call(call.name, call.arguments)
 
+                if signature in refused:
+                    result = ("REFUS: cette commande a déjà été refusée par "
+                              "l'utilisateur. Ne la redemande pas : propose autre "
+                              "chose ou réponds en texte.")
+                    ok = False
+                    self.logger.tool_result(call.name, False, result)
+                    messages.append({"role": "tool", "content": result,
+                                     "tool_name": call.name})
+                    continue
+
+                if signature in executed_cache:
+                    repetitions += 1
+                    previous = executed_cache[signature]
+                    result = ("APPEL DÉJÀ EFFECTUÉ : aucun nouvel appel lancé. "
+                              f"Résultat précédent : {previous}\n"
+                              "Utilise ce résultat ou réponds à l'utilisateur.")
+                    self.logger.event("REPEATED_CALL", tool=call.name,
+                                      count=repetitions)
+                    self.logger.tool_result(call.name, False, result)
+                    messages.append({"role": "tool", "content": result,
+                                     "tool_name": call.name})
+                    if repetitions >= config.MAX_REPETITIONS:
+                        stop_reason = (f"{repetitions} répétitions d'appels "
+                                       "identiques")
+                        force_final = True
+                    continue
+
                 if failure_counts.get(signature, 0) >= config.MAX_REPEATED_FAILURES:
                     result = ("ERREUR: appel identique déjà échoué "
                               f"{failure_counts[signature]} fois. "
@@ -224,6 +259,11 @@ class Agent:
                     ok = True
                 except SecurityError as exc:
                     result, ok = f"ERREUR: {exc}", False
+                    if "refusée par l'utilisateur" in str(exc):
+                        refused.add(signature)
+                        result = ("REFUS: exécution refusée par l'utilisateur. "
+                                  "Ne réessaie pas cette commande ; propose autre "
+                                  "chose ou réponds en texte.")
                 except Exception as exc:  # outil cassé : on rend l'erreur au modèle
                     result, ok = f"ERREUR inattendue: {type(exc).__name__}: {exc}", False
 
@@ -233,8 +273,14 @@ class Agent:
 
                 self.logger.tool_result(call.name, ok, result)
                 executed.append(call.name)
+                if ok:
+                    executed_cache.setdefault(signature, result[:400])
                 messages.append({"role": "tool", "content": result,
                                  "tool_name": call.name})
+
+            if force_final:
+                self.logger.event("LOOP_STOP", reason=stop_reason)
+                break
 
             if len(distinct_failures) >= config.MAX_DISTINCT_FAILURES:
                 stop_reason = (f"arrêt après {len(distinct_failures)} échecs distincts "
@@ -258,7 +304,7 @@ class Agent:
                     + ". Essaie une demande plus précise, ou donne un extrait de "
                     "fichier pour un remplacement exact."
                     + (f" Cause probable : {stop_reason}." if stop_reason else ""))
-        return TurnResult("task", text, self.max_steps, executed,
+        return TurnResult("task", text, steps_used or self.max_steps, executed,
                           used_fallback, truncated)
 
     # -- compaction --------------------------------------------------------
