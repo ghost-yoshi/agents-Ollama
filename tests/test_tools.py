@@ -91,6 +91,45 @@ with tempfile.TemporaryDirectory() as tmp:
     call("write_file", path="big.py", content="x = 1\n", force=True)
     check("force=true accepté", (root / "big.py").read_text() == "x = 1\n")
 
+    print("== outils interactifs (tiny) ==")
+    call("write_file", path="t.py", content="a = 1\nif a:\n    a = 2\n")
+    out = call("show_lines", path="t.py")
+    check("show_lines numérote", "   2| if a:" in out)
+    needle = "zzz"
+    expect_error("ancre absente refusée",
+                 call, "insert_after", path="t.py", after=needle, content="b = 0")
+    out = call("insert_after", path="t.py", after="a = 1", content="b = 0")
+    check("insertion après une ancre", (root / "t.py").read_text() == "a = 1\nb = 0\nif a:\n    a = 2\n")
+    call("insert_after", path="t.py", after="if a:", content="# commentaire",
+         position="before")
+    check("insertion avant une ancre",
+          (root / "t.py").read_text().splitlines()[2] == "# commentaire")
+    call("insert_after", path="t.py", after="    a = 2", content="d = 4")
+    check("contenu aligné sur l'ancre",
+          (root / "t.py").read_text().splitlines()[5] == "    d = 4")
+    expect_error("ancre ambiguë refusée",
+                 call, "insert_after", path="t.py", after="a", content="x = 0")
+    call("insert_after", path="t.py", after='"a = 1"', content="c = 3")
+    check("ancre entre guillemets acceptée",
+          (root / "t.py").read_text().splitlines()[1] == "c = 3")
+    call("replace_line", path="t.py", line=1, new="a = 10")
+    check("replace_line appliqué", (root / "t.py").read_text().startswith("a = 10\n"))
+    expect_error("numéro de ligne hors limites refusé",
+                 call, "replace_line", path="t.py", line=99, new="x")
+    call("delete_line", path="t.py", line=4)
+    check("delete_line appliqué", "# commentaire" not in (root / "t.py").read_text())
+    expect_error("remplacement invalide annulé",
+                 call, "replace_line", path="t.py", line=1, new="def (:")
+    out = call("undo_last", path="t.py")
+    check("undo_last restaure", (root / "t.py").read_text().startswith("a = 10\n"))
+    expect_error("undo_last sans sauvegarde refusé",
+                 call, "undo_last", path="absent.py")
+
+    call("read_file", path="t.py")
+    call("insert_after", path="t.py", after="a = 10", content="if a:\\n    a = 5")
+    check("antislash-n litteral converti",
+          (root / "t.py").read_text().splitlines()[1:3] == ["if a:", "    a = 5"])
+
     print("== processus ==")
     (root / "slow.py").write_text("import time\ntime.sleep(3)\nprint('fini')\n")
     out = call("run_background", command="python3 slow.py")

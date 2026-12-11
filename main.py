@@ -11,7 +11,8 @@ from agent import config
 from agent.loop import Agent
 from agent.log import Logger
 from agent.models import OllamaClient, OllamaError
-from agent.tools import CORE_TOOLS, PATCH_TOOLS, ToolContext, build_registry
+from agent.tools import (CORE_TOOLS, PATCH_TOOLS, TINY_TOOLS, ToolContext,
+                         build_registry)
 
 BANNER = """Agent de codage local — executor={executor} planner={planner}
 Répertoire : {cwd}
@@ -27,7 +28,7 @@ def build_agent(args: argparse.Namespace, logger: Logger) -> Agent:
 
     context = ToolContext(cwd=cwd, logger=logger,
                           interactive=not bool(args.prompt), auto_approve=args.yes)
-    expose = PATCH_TOOLS if args.edits == "patch" else CORE_TOOLS
+    expose = {"patch": PATCH_TOOLS, "tiny": TINY_TOOLS}.get(args.edits, CORE_TOOLS)
     if args.all_tools:
         expose = registry.names()
     return Agent(client=client, registry=registry, cwd=cwd, logger=logger,
@@ -86,6 +87,28 @@ def repl(agent: Agent) -> None:
         if line == "/log":
             print(f"journal : {logger.path.resolve()}")
             continue
+        if line.startswith("/edits"):
+            wanted = line.split()[1:2]
+            modes = {"write": CORE_TOOLS, "patch": PATCH_TOOLS, "tiny": TINY_TOOLS}
+            if not wanted or wanted[0] not in modes:
+                print("usage : /edits write|patch|tiny")
+                continue
+            agent.expose = modes[wanted[0]]
+            print("outils : " + ", ".join(agent.expose))
+            continue
+        if line.startswith("/show"):
+            parts = line.split()
+            if len(parts) < 2:
+                print("usage : /show <fichier> [début] [fin]")
+                continue
+            start = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 1
+            end = int(parts[3]) if len(parts) > 3 and parts[3].isdigit() else None
+            try:
+                print(agent.registry.get("show_lines").func(
+                    agent.context, path=parts[1], start=start, end=end))
+            except Exception as exc:
+                print(f"ERREUR: {exc}")
+            continue
         if line.startswith("/chat "):
             line = line[6:]
             agent.planner_mode, saved = "never", agent.planner_mode
@@ -130,9 +153,9 @@ def main() -> int:
     parser.add_argument("--max-steps", type=int, default=config.MAX_STEPS)
     parser.add_argument("--yes", action="store_true",
                         help="Approuve les commandes non listées (attention)")
-    parser.add_argument("--edits", choices=("write", "patch"), default="write",
-                        help="Outils d'édition exposés : write_file, ou "
-                             "apply_patch + insert_lines (sans write_file)")
+    parser.add_argument("--edits", choices=("write", "patch", "tiny"), default="write",
+                        help="Outils d'édition exposés : write_file (write), "
+                             "apply_patch + insert_after (patch), ou ligne par ligne (tiny)")
     parser.add_argument("--all-tools", action="store_true",
                         help="Expose tous les outils (au-delà de 8, qualité en baisse)")
     parser.add_argument("--check", action="store_true",

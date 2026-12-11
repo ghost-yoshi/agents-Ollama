@@ -52,8 +52,20 @@ def todo_write(ctx: ToolContext, todos: list[dict[str, Any]] | str) -> str:
     return f"Liste de tâches mise à jour :\n{rendering}"
 
 
-def ask_user(ctx: ToolContext, question: str) -> str:
-    answer = ctx.ask(question)
+def ask_user(ctx: ToolContext, question: str, options: str = "") -> str:
+    """Question à l'utilisateur, avec des choix courts quand c'est possible.
+
+    Un petit modèle sait mal formuler une question précise ; lui donner des
+    options numérotées rend la réponse utilisable telle quelle.
+    """
+    prompt = question
+    choices = [o.strip() for o in str(options or "").split("|") if o.strip()]
+    if choices:
+        listing = " ; ".join(f"{i}) {choice}" for i, choice in enumerate(choices, 1))
+        prompt = f"{question} [{listing}]"
+    answer = ctx.ask(prompt)
+    if choices and answer.isdigit() and 1 <= int(answer) <= len(choices):
+        return choices[int(answer) - 1]
     if not answer:
         return ("Aucune réponse de l'utilisateur (session non interactive). "
                 "Continue avec l'hypothèse la plus raisonnable et signale-la à la fin.")
@@ -104,7 +116,10 @@ def register(registry) -> None:
     registry.register(Tool(
         name="ask_user",
         description="Pose une question à l'utilisateur quand une information indispensable manque.",
-        parameters=SCHEMA({"question": str_prop("Question à poser")}, ["question"]),
+        parameters=SCHEMA({
+            "question": str_prop("Question à poser"),
+            "options": str_prop("Choix proposés, séparés par '|' (facultatif)"),
+        }, ["question"]),
         func=ask_user))
 
     registry.register(Tool(

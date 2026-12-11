@@ -187,6 +187,176 @@ def apply_patch(ctx: ToolContext, path: str, diff: str) -> str:
     return f"Diff appliqué à {relative(target, ctx.cwd)}."
 
 
+# -- outils interactifs ---------------------------------------------------
+# Petits arguments faciles à produire pour un 3B-4B : on n'ancre plus par
+# numéro de ligne calculé de tête, mais par le texte d'une ligne existante
+# (mesuré : le modèle sait recopier une ligne, il ne sait pas compter).
+
+SHOW_MAX_LINES = 60
+
+
+def _file_lines(target: Path, ctx: ToolContext) -> list[str]:
+    return target.read_text(encoding="utf-8", errors="replace").splitlines()
+
+
+def _write_lines(target: Path, lines: list[str], ctx: ToolContext) -> None:
+    _write(target, "\n".join(lines) + "\n", ctx)
+
+
+def _unescape_newlines(text: str) -> str:
+    """Transforme un `\\n` littéré en vrai retour à la ligne.
+
+    Mesuré (qwen3:4b, mode tiny) : le modèle double l'échappement et envoie
+    `if x:\\n    y` ; le fichier reçoit alors un antislash-n et ne compile plus.
+    On ne touche à rien si le texte contient déjà un vrai retour à la ligne.
+    """
+    raw = text or ""
+    if "\n" in raw or "\\n" not in raw:
+        return raw
+    return raw.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\\t", "    ")
+
+
+def _normalize_anchor(text: str) -> str:
+    """Enlève les guillemets que le modèle ajoute autour d'une ancre.
+
+    Mesuré (llama3.2:3b, mode tiny) : il recopie l'ancre entre guillemets,
+    `"parser.add_argument(...)"`, et l'ancre n'est alors jamais trouvée.
+    """
+    cleaned = (text or "").strip()
+    while len(cleaned) >= 2 and cleaned[0] == cleaned[-1] and cleaned[0] in "\"'`":
+        cleaned = cleaned[1:-1].strip()
+    return cleaned
+
+
+def _check_number(lines: list[str], number: int, target: Path, ctx: ToolContext) -> int:
+    if not 1 <= number <= len(lines):
+        raise SecurityError(
+            f"ligne {number} hors limites : {relative(target, ctx.cwd)} a "
+            f"{len(lines)} lignes (1 à {len(lines)}).")
+    return number - 1
+
+
+def show_lines(ctx: ToolContext, path: str, start: int = 1, end: int | None = None) -> str:
+    """Extrait numéroté court : donne au modèle le texte exact à recopier."""
+    target = resolve_and_check(path, ctx.cwd, must_exist=True)
+    lines = _file_lines(target, ctx)
+    ctx.read_files.add(relative(target, ctx.cwd))
+    first = max(1, start)
+    last = min(len(lines), end if end is not None else first + 29)
+    last = min(last, first + SHOW_MAX_LINES - 1)
+    if first > len(lines):
+        raise SecurityError(f"début {first} au-delà des {len(lines)} lignes du fichier")
+    body = "\n".join(f"{i:>4}| {lines[i - 1]}" for i in range(first, last + 1))
+    return (f"[{relative(target, ctx.cwd)} : lignes {first}-{last} sur {len(lines)}]\n"
+            f"{body}")
+
+
+def insert_after(ctx: ToolContext, path: str, after: str, content: str,
+                 position: str = "after") -> str:
+    """Insère des lignes autour d'une ligne existante, désignée par son texte.
+
+    `after` doit être le texte exact d'une ligne du fichier (les espaces de
+    début et de fin sont ignorés). Aucun numéro de ligne à calculer.
+    """
+    target = resolve_and_check(path, ctx.cwd, must_exist=True)
+    # Pas de lecture préalable exigée : l'ancre doit exister exactement dans le
+    # fichier, ce qui prouve déjà que le modèle connaît la ligne. Mesuré : le
+    # 3B émet l'appel, se le voit refuser faute de lecture, puis abandonne.
+    lines = _file_lines(target, ctx)
+    needle = _normalize_anchor(after)
+    if not needle:
+        raise SecurityError("after est vide : donne le texte d'une ligne existante")
+    hits = [i for i, line in enumerate(lines) if line.strip() == needle]
+    if not hits:
+        partial = [i for i, line in enumerate(lines) if needle in line]
+        if partial:
+            shown = ", ".join(str(i + 1) for i in partial[:5])
+            raise SecurityError(
+                f"aucune ligne n'est exactement '{needle}'. Lignes qui la "
+                f"contiennent : {shown}. Utilise le texte complet d'une ligne.")
+        raise SecurityError(f"aucune ligne ne contient '{needle}' dans "
+                            f"{relative(target, ctx.cwd)}")
+    if len(hits) > 1:
+        shown = ", ".join(str(i + 1) for i in hits[:6])
+        raise SecurityError(
+            f"'{needle}' apparaît {len(hits)} fois (lignes {shown}). "
+            "Donne un texte plus long, unique.")
+    block = _unescape_newlines(content).splitlines()
+    if not block:
+        raise SecurityError("content est vide : rien à insérer")
+    # Mesuré (llama3.2:3b) : le contenu arrive sans l'indentation de l'ancre, le
+    # résultat ne compile pas. On aligne le bloc sur l'ancre, uniformément.
+    anchor_line = lines[hits[0]]
+    anchor_indent = len(anchor_line) - len(anchor_line.lstrip())
+    first = block[0]
+    block_indent = len(first) - len(first.lstrip())
+    if first.strip() and block_indent < anchor_indent:
+        pad = " " * (anchor_indent - block_indent)
+        block = [pad + line if line.strip() else line for line in block]
+    index = hits[0] + (1 if position != "before" else 0)
+    lines[index:index] = block
+    _write_lines(target, lines, ctx)
+    return (f"Inséré {len(block)} ligne(s) dans {relative(target, ctx.cwd)} "
+            f"{'après' if position != 'before' else 'avant'} la ligne {hits[0] + 1}.")
+
+
+def replace_line(ctx: ToolContext, path: str, line: int, new: str) -> str:
+    """Remplace une ligne par son numéro (1 = première ligne)."""
+    target = resolve_and_check(path, ctx.cwd, must_exist=True)
+    _check_read(ctx, target)
+    lines = _file_lines(target, ctx)
+    index = _check_number(lines, line, target, ctx)
+    block = _unescape_newlines(new).splitlines()
+    if not block:
+        raise SecurityError("new est vide : utilise delete_line")
+    old = lines[index]
+    lines[index:index + 1] = block
+    try:
+        _write_lines(target, lines, ctx)
+    except SecurityError as exc:
+        if "Python valide" not in str(exc):
+            raise
+        indent = len(old) - len(old.lstrip())
+        raise SecurityError(
+            f"{exc} La ligne remplacée avait {indent} espace(s) d'indentation : "
+            "la première ligne de `new` doit commencer par le même nombre "
+            "d'espaces, et les lignes suivantes doivent former un bloc "
+            "correctement indenté. Fichier inchangé.") from exc
+    return (f"Ligne {line} remplacée par {len(block)} ligne(s) dans "
+            f"{relative(target, ctx.cwd)}. Avant : {old.strip()[:80]}")
+
+
+def delete_line(ctx: ToolContext, path: str, line: int) -> str:
+    target = resolve_and_check(path, ctx.cwd, must_exist=True)
+    _check_read(ctx, target)
+    lines = _file_lines(target, ctx)
+    index = _check_number(lines, line, target, ctx)
+    removed = lines.pop(index)
+    _write_lines(target, lines, ctx)
+    return f"Ligne {line} supprimée de {relative(target, ctx.cwd)} : {removed.strip()[:80]}"
+
+
+def undo_last(ctx: ToolContext, path: str) -> str:
+    """Restaure la dernière sauvegarde de ce fichier."""
+    target = resolve_and_check(path, ctx.cwd)
+    backup_dir = ctx.cwd / BACKUP_DIR
+    if not backup_dir.is_dir():
+        raise SecurityError("aucune sauvegarde : rien à annuler")
+    copies = sorted(backup_dir.glob(f"{target.name}.*"))
+    if not copies:
+        raise SecurityError(f"aucune sauvegarde pour {target.name}")
+    latest = copies[-1]
+    try:
+        shutil.copy2(latest, target)
+    except OSError as exc:
+        raise SecurityError(f"restauration impossible: {exc}") from exc
+    ctx.logger.event("RESTORE", file=relative(target, ctx.cwd),
+                     copy=relative(latest, ctx.cwd))
+    lines = target.read_text(encoding="utf-8", errors="replace").splitlines()
+    return (f"{relative(target, ctx.cwd)} restauré depuis "
+            f"{relative(latest, ctx.cwd)} ({len(lines)} lignes).")
+
+
 def register(registry) -> None:
     registry.register(Tool(
         name="write_file",
@@ -230,3 +400,53 @@ def register(registry) -> None:
             "diff": str_prop("Diff au format unifié"),
         }, ["path", "diff"]),
         func=apply_patch, category="extra"))
+
+    registry.register(Tool(
+        name="show_lines",
+        description=("Affiche des lignes numérotées d'un fichier (30 lignes par défaut, "
+                     "60 maximum). À utiliser avant toute édition ciblée."),
+        parameters=SCHEMA({
+            "path": str_prop("Chemin relatif du fichier"),
+            "start": int_prop("Première ligne à afficher (1 = début)", 1),
+            "end": int_prop("Dernière ligne à afficher"),
+        }, ["path"]),
+        func=show_lines, category="tiny"))
+
+    registry.register(Tool(
+        name="insert_after",
+        description=("Insère des lignes autour d'une ligne existante, désignée par son "
+                     "texte exact. Pas de numéro de ligne à calculer."),
+        parameters=SCHEMA({
+            "path": str_prop("Chemin relatif du fichier"),
+            "after": str_prop("Texte exact d'une ligne existante du fichier"),
+            "content": str_prop("Ligne(s) à insérer, séparées par \\n"),
+            "position": str_prop("'after' (défaut) ou 'before' le point d'ancrage"),
+        }, ["path", "after", "content"]),
+        func=insert_after, category="tiny"))
+
+    registry.register(Tool(
+        name="replace_line",
+        description=("Remplace une ligne désignée par son numéro. La ligne peut "
+                     "devenir plusieurs lignes."),
+        parameters=SCHEMA({
+            "path": str_prop("Chemin relatif du fichier"),
+            "line": int_prop("Numéro de la ligne à remplacer (1 = première)"),
+            "new": str_prop("Nouveau contenu de la ligne"),
+        }, ["path", "line", "new"]),
+        func=replace_line, category="tiny"))
+
+    registry.register(Tool(
+        name="delete_line",
+        description="Supprime une ligne désignée par son numéro.",
+        parameters=SCHEMA({
+            "path": str_prop("Chemin relatif du fichier"),
+            "line": int_prop("Numéro de la ligne à supprimer"),
+        }, ["path", "line"]),
+        func=delete_line, category="tiny"))
+
+    registry.register(Tool(
+        name="undo_last",
+        description="Restaure la dernière sauvegarde d'un fichier : annule la dernière modification.",
+        parameters=SCHEMA({"path": str_prop("Chemin relatif du fichier à restaurer")},
+                          ["path"]),
+        func=undo_last, category="tiny"))

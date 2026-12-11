@@ -48,9 +48,11 @@ Règles, par ordre de priorité :
 3. Un seul outil à la fois. Tu recevras le résultat avant de continuer.
 4. Les chemins sont relatifs au répertoire de travail. N'invente jamais de chemin absolu.
 5. Outils disponibles : {tools}. Aucun autre outil n'existe : n'invente jamais un nom d'outil.
+5b. Tout appel sur un fichier contient obligatoirement `path`, un chemin relatif (exemple : main.py). Un appel sans `path` est refusé.
 6. Arguments exacts, à recopier tels quels : {signatures}
 7. Si un appel échoue, lis le message d'erreur et change les arguments. Ne répète jamais un appel identique.
-8. Quand la tâche est terminée, réponds en texte clair, sans appel d'outil.
+8. La commande Python de cette machine est `python3`. `python` n'existe pas.
+9. Quand la tâche est terminée, réponds en texte clair, sans appel d'outil.
 
 Plan de la tâche (indicatif) :
 {plan}"""
