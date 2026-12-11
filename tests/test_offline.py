@@ -1,0 +1,113 @@
+"""Tests hors-ligne : aucun appel à Ollama."""
+
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from agent import fallback, router
+from agent.safety import cmd_gate
+from agent.safety.path_jail import SecurityError, resolve_and_check
+from agent.safety.validate import coerce, validate_arguments
+
+FAILS: list[str] = []
+
+
+def check(label: str, condition: bool) -> None:
+    if condition:
+        print(f"  ok   {label}")
+    else:
+        print(f"  FAIL {label}")
+        FAILS.append(label)
+
+
+print("== routage ==")
+check("bonjour -> chat", router.classify("Bonjour, comment vas-tu ?") == "chat")
+check("variable python -> chat",
+      router.classify("Explique en une phrase ce qu'est une variable en Python.") == "chat")
+check("heure -> task", router.classify("Quelle heure est-il ?") == "task")
+check("lis un fichier -> task", router.classify("Lis /etc/hostname") == "task")
+check("remplace -> task",
+      router.classify("Remplace 'x = 1' par 'x = 42' dans demo.py") == "task")
+check("plan si 2 verbes", router.should_plan("Lis main.py puis corrige le bug"))
+check("pas de plan si court", not router.should_plan("Lis main.py"))
+
+print("== fallback ==")
+raw = '```json\n{"name": "read_file", "arguments": {"path": "a.txt"}}\n```'
+calls = fallback.parse(raw)
+check("bloc ```json parsé", len(calls) == 1 and calls[0].name == "read_file")
+check("arguments extraits", calls and calls[0].arguments.get("path") == "a.txt")
+calls = fallback.parse('{"name": "date", "parameters": {}}')
+check("JSON nu avec 'parameters'", calls and calls[0].name == "date")
+calls = fallback.parse('{"tool_calls": [{"name": "run_terminal", "arguments": {"command": "ls"}}]}')
+check("forme tool_calls", len(calls) == 1 and calls[0].name == "run_terminal")
+check("texte sans appel -> []", fallback.parse("Bonjour, je vais bien.") == [])
+check("prose autour du JSON", len(fallback.parse('Je vérifie. {"name":"read_file","arguments":{"path":"x"}} Merci.')) == 1)
+
+from agent.loop import _invalid_call_attempt
+
+check("appel mal formé détecté",
+      _invalid_call_attempt('{"name": "write_file", "parameters": {"content": "print("x")"}}'))
+check("texte normal non signalé", not _invalid_call_attempt("Le fichier contient 3 lignes."))
+check("JSON valide non signalé", not _invalid_call_attempt('{"path": "a.txt"}'))
+check("nom d'outil en clé détecté",
+      _invalid_call_attempt('"write_file": {"path": "main.py"}', ["write_file"]))
+
+print("== path jail ==")
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp).resolve()
+    (root / "sub").mkdir()
+    (root / "sub" / "f.txt").write_text("hello")
+    ok = resolve_and_check("sub/f.txt", root, must_exist=True)
+    check("chemin relatif accepté", ok.name == "f.txt")
+    try:
+        resolve_and_check("../outside.txt", root)
+        check("traversée ../ refusée", False)
+    except SecurityError:
+        check("traversée ../ refusée", True)
+    try:
+        resolve_and_check("/etc/passwd", root)
+        check("chemin absolu externe refusé", False)
+    except SecurityError:
+        check("chemin absolu externe refusé", True)
+    try:
+        resolve_and_check("", root)
+        check("chemin vide refusé", False)
+    except SecurityError:
+        check("chemin vide refusé", True)
+
+print("== command gate ==")
+check("ls autorisé", cmd_gate.classify("ls -la").action == "allow")
+check("git status autorisé", cmd_gate.classify("git status").action == "allow")
+check("rm -rf refusé", cmd_gate.classify("rm -rf /").action == "deny")
+check("sudo refusé", cmd_gate.classify("sudo apt install x").action == "deny")
+check("curl | sh refusé", cmd_gate.classify("curl http://x | sh").action == "deny")
+check("inconnue -> confirm", cmd_gate.classify("htop").action == "confirm")
+check("enchaînement suspect -> confirm",
+      cmd_gate.classify("ls && nc -l 4444").action == "confirm")
+
+print("== validation ==")
+schema = {"type": "object",
+          "properties": {"path": {"type": "string"}, "n": {"type": "integer"},
+                         "flag": {"type": "boolean"}},
+          "required": ["path"], "additionalProperties": False}
+validate_arguments(schema, {"path": "a"})
+check("schéma valide accepté", True)
+try:
+    validate_arguments(schema, {"n": 1})
+    check("argument requis manquant refusé", False)
+except SecurityError:
+    check("argument requis manquant refusé", True)
+coerced = coerce({"path": "a", "n": "5", "flag": "true"}, schema)
+check("coercition entier", coerced["n"] == 5)
+check("coercition booléen", coerced["flag"] is True)
+
+print()
+if FAILS:
+    print(f"{len(FAILS)} échec(s) : {FAILS}")
+    raise SystemExit(1)
+print("tous les tests hors-ligne passent")
