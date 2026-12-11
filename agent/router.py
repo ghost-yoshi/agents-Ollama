@@ -76,6 +76,19 @@ _PATH_LIKE = re.compile(
 _EXPLAIN = re.compile(
     r"^\s*(qu'est-ce|qu est ce|c'est quoi|explique|pourquoi|comment fonctionne|"
     r"quelle est la différence|what is|explain|why|how does|difference)\b", re.I)
+# Pré-filtre : ces mots désignent presque toujours une action sur des fichiers.
+# Mesuré : « Où est défini le mot num_ctx dans le projet ? » partait en chat
+# et le modèle inventait la réponse au lieu de lancer code_search.
+_STRONG_TASK = re.compile(
+    r"\b(fichiers?|projets?|dossiers?|répertoires?|repertoires?|fonctions?|"
+    r"défini|defini|définie|definie|définition|definition|où est|ou est|"
+    r"où se trouve|ou se trouve|cherche|recherche|lis|lit|lire|crée|creer|"
+    r"modifie|lance|num_ctx|code source)\b", re.I)
+# Salutations et politesses : les seuls messages qui restent en conversation.
+_SOCIAL = re.compile(
+    r"^\s*(salut|bonjour|bonsoir|coucou|hello|hi|hey|yo|merci|ok|d'accord|"
+    r"super|parfait|bien joué|au revoir|bye|comment vas-tu|comment ça va|"
+    r"comment ca va)\b", re.I)
 _CALL_PREFIX = re.compile(r"^\s*[/!>]\S")
 # Questions dont la réponse vit dans la machine, pas dans le modèle.
 _SYSTEM_QUERY = re.compile(
@@ -98,11 +111,19 @@ def classify(message: str) -> str:
         return "task"
     if _SYSTEM_QUERY.search(text):
         return "task"
-    if _EXPLAIN.match(text):
-        return "chat"
     if _VERB_PATTERN.search(text):
         return "task"
-    return "chat"
+    # Une question d'explication sans verbe d'action reste une conversation,
+    # même si elle parle de « fonction » ou de « projet ».
+    if _EXPLAIN.match(text):
+        return "chat"
+    if _STRONG_TASK.search(text):
+        return "task"
+    # En cas de doute : une tâche. Une différence de coût d'un tour est moins
+    # gênante qu'une réponse inventée sans aucun outil.
+    if _SOCIAL.match(text):
+        return "chat"
+    return "task"
 
 
 def is_slash_command(message: str) -> bool:
