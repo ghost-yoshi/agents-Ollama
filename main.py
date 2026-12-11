@@ -119,6 +119,9 @@ def repl(agent: Agent) -> None:
                 agent.planner_mode = saved
                 agent.executor_model = saved_model
             print(f"\n{result.content}")
+            history.extend([{"role": "user", "content": line},
+                            {"role": "assistant", "content": result.content}])
+            del history[:-4]
             continue
 
         try:
@@ -131,6 +134,11 @@ def repl(agent: Agent) -> None:
             continue
 
         print(f"\n{result.content}")
+        # Historique borné : deux tours au maximum, et jamais réinjecté dans une
+        # tâche (seule la conversation l'utilise).
+        history.extend([{"role": "user", "content": line},
+                        {"role": "assistant", "content": result.content}])
+        del history[:-4]
         meta = f"  [mode={result.mode} étapes={result.steps}"
         if result.tool_calls:
             meta += f" outils={','.join(result.tool_calls)}"

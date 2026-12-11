@@ -158,7 +158,8 @@ class Agent:
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": self._system_task(plan, expose)},
         ]
-        messages += (history or [])[-config.KEEP_LAST_TURNS * 2:]
+        # Pas d'historique dans une tâche : mesuré, la conversation précédente
+        # fait recopier une salutation et inventer des appels d'outils.
         messages.append({"role": "user", "content": user_message})
 
         definitions = self.registry.definitions(expose)
@@ -170,6 +171,7 @@ class Agent:
         # Couples (outil, arguments) déjà exécutés dans cette tâche, avec un
         # extrait du résultat : rejouer le même appel ne donne rien de neuf.
         executed_cache: dict[str, str] = {}
+        tool_notes: list[tuple[str, str]] = []
         refused: set[str] = set()
         repetitions = 0
         force_final = False
@@ -215,7 +217,12 @@ class Agent:
                     stop_reason = "appels d'outils mal formés (JSON invalide)"
                     break
                 if text:
-                    return TurnResult("task", text, step, executed, used_fallback, truncated)
+                    if not executed:
+                        return TurnResult("task", text, step, executed,
+                                          used_fallback, truncated)
+                    text = self._synthesize(user_message, tool_notes, stop_reason)
+                    return TurnResult("task", text, step, executed,
+                                      used_fallback, truncated)
                 break
 
             messages.append(self._assistant_message(response, calls, from_fallback))
@@ -282,6 +289,7 @@ class Agent:
 
                 self.logger.tool_result(call.name, ok, result)
                 executed.append(call.name)
+                tool_notes.append((call.name, result))
                 if ok:
                     executed_cache.setdefault(signature, result[:400])
                 messages.append({"role": "tool", "content": result,
@@ -297,24 +305,34 @@ class Agent:
                 self.logger.event("LOOP_STOP", reason=stop_reason)
                 break
 
-        # Plus d'appel d'outil, mais pas de texte : on force une réponse.
-        messages.append({"role": "user",
-                         "content": "Réponds maintenant à l'utilisateur en texte, "
-                                    "sans appeler d'outil. Explique ce qui a bloqué "
-                                    "si la tâche n'est pas terminée."})
-        messages, _ = window.trim(messages)
-        final = self.client.chat(self.executor_model, messages, tools=None)
-        text = final.content.strip()
+        # Plus d'appel d'outil, mais pas de texte : on force la synthèse.
+        text = self._synthesize(user_message, tool_notes, stop_reason, expose)
+        return TurnResult("task", text, steps_used or self.max_steps, executed,
+                          used_fallback, truncated)
+
+    # -- synthèse ----------------------------------------------------------
+    def _synthesize(self, question: str, notes: list[tuple[str, str]],
+                    stop_reason: str = "", tools: list[str] | None = None) -> str:
+        """Réponse finale : question + résultats d'outils, rien d'autre."""
+        digest = "\n".join(f"- {name}: {text[:400]}" for name, text in notes[-8:])
+        messages = [
+            {"role": "system", "content": config.SYSTEM_SYNTH},
+            {"role": "user", "content": config.SYNTH_PROMPT.format(
+                question=question, results=digest or "(aucun résultat d'outil)")},
+        ]
+        response = self.client.chat(self.executor_model, messages, tools=None)
+        self.logger.response(self.executor_model, response.wall_s,
+                             response.eval_count, response.content)
+        text = response.content.strip()
         if (not text or fallback.looks_like_call(text)
-                or _invalid_call_attempt(text, expose)):
+                or _invalid_call_attempt(text, tools or self.expose)):
             text = ("La tâche n'a pas pu être terminée : les appels d'outils n'ont "
                     "pas convergé. Derniers outils tentés : "
-                    + (", ".join(executed[-4:]) or "aucun")
+                    + (", ".join(name for name, _ in notes[-4:]) or "aucun")
                     + ". Essaie une demande plus précise, ou donne un extrait de "
                     "fichier pour un remplacement exact."
                     + (f" Cause probable : {stop_reason}." if stop_reason else ""))
-        return TurnResult("task", text, steps_used or self.max_steps, executed,
-                          used_fallback, truncated)
+        return text
 
     # -- compaction --------------------------------------------------------
     def _maybe_compact(self, messages: list[dict[str, Any]]) -> list[dict[str, Any]]:

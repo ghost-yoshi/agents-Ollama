@@ -80,13 +80,31 @@ with tempfile.TemporaryDirectory() as tmp:
     print("== refus utilisateur ==")
     risky = ToolCall("run_terminal", {"command": "htop"})
     client = FakeClient([reply(calls=[risky]), reply(calls=[risky]),
-                         reply("Je ne peux pas lancer htop.")])
+                         reply("Je ne peux pas lancer htop."),
+                         reply("Je ne peux pas lancer htop : refusé.")])
     agent = make_agent(root, client, interactive=False, auto_approve=False)
     result = agent.handle("lance htop")
-    check("refus puis réponse", result.content.startswith("Je ne peux pas"))
+    check("refus puis réponse", "refusé" in result.content)
     check("refus explicite dans le 3e envoi",
           "REFUS" in str(client.requests[2]["messages"]))
-    check("pas de second refus demandé", len(client.requests) == 3)
+    check("pas de second refus demandé", len(client.requests) == 4)
+
+    print("== isolation de la synthèse ==")
+    tool = ToolCall("read_file", {"path": "a.txt"})
+    (root / "a.txt").write_text("contenu reel\n", encoding="utf-8")
+    client = FakeClient([reply(calls=[tool]), reply("Le fichier contient contenu reel."),
+                         reply("Le fichier contient : contenu reel.")])
+    agent = make_agent(root, client, interactive=False, auto_approve=True)
+    history = [{"role": "user", "content": "Bonjour"},
+               {"role": "assistant", "content": "Bonjour ! Comment puis-je aider ?"}]
+    result = agent.handle("lis a.txt", history)
+    final = client.requests[-1]
+    check("synthèse = 2 messages", len(final["messages"]) == 2)
+    check("historique absent de la synthèse",
+          "Comment puis-je aider" not in str(final["messages"]))
+    check("résultat d'outil fourni", "contenu reel" in str(final["messages"]))
+    check("question fournie", "lis a.txt" in str(final["messages"]))
+    check("réponse finale reprise", result.content.startswith("Le fichier"))
 
 print()
 if FAILS:

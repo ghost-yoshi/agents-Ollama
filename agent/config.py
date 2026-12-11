@@ -40,6 +40,23 @@ SYSTEM_CHAT = (
     "propres réponses."
 )
 
+# Synthèse finale : contexte reconstruit à partir de la seule tâche en cours.
+# Mesuré : sans cette isolation, llama3.2:3b recopie l'ambiance de la
+# conversation précédente (« Bonjour ! ») et invente des appels d'outils.
+SYSTEM_SYNTH = (
+    "Tu rédiges la réponse finale à l'utilisateur à partir des résultats "
+    "d'outils fournis. Ne salue pas, n'écris pas 'Bonjour'. N'invente rien : "
+    "si une information n'est pas dans les résultats, dis clairement qu'elle "
+    "n'a pas été trouvée. Réponds en français, en 5 lignes maximum."
+)
+
+SYNTH_PROMPT = """Question de l'utilisateur : {question}
+
+Résultats d'outils de cette tâche :
+{results}
+
+Réponds uniquement à partir de ces résultats. Si la réponse n'y est pas, dis-le."""
+
 SYSTEM_TASK_TEMPLATE = """Tu es un agent de codage. Tu travailles dans le répertoire courant et tu disposes d'outils pour lire et modifier des fichiers et exécuter des commandes.
 
 Règles, par ordre de priorité :
