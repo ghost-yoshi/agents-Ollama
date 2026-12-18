@@ -122,6 +122,12 @@ with tempfile.TemporaryDirectory() as tmp:
     result = agent.handle("lis b.txt et dis la version")
     check("réponse fondée conservée",
           result.content.startswith("La version est Python 3.13"))
+    check("modèle inventé détecté",
+          Agent._unsupported_claims("La dernière version est GPT-4.",
+                                   [("web_search", "GPT-6.3 est disponible")]) == ["4"])
+    check("modèle cité accepté",
+          Agent._unsupported_claims("La dernière version est GPT-6.3.",
+                                   [("web_search", "GPT-6.3 est disponible")]) == [])
 
     print("== affichage des étapes ==")
     events: list[str] = []

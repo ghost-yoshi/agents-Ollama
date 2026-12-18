@@ -38,6 +38,9 @@ MODIFY_WORDS = (
 WEB_WORDS = (
     "web", "internet", "google", "en ligne", "wikipedia", "actualités",
     "actualites", "actualité", "actualite", "news", "site web",
+    "derniere version", "dernière version", "a ce jour", "à ce jour",
+    "recherche web", "recherche sur", "fait une recherche", "recherche internet",
+    "d'actualité", "actualite recente", "actualité récente",
 )
 EXEC_WORDS = (
     "exécute", "execute", "lance", "lancer", "installe", "compile", "teste",

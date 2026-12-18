@@ -135,8 +135,10 @@ def web_search(ctx: ToolContext, query: str, max_results: int = 5) -> str:
 def register(registry) -> None:
     registry.register(Tool(
         name="web_search",
-        description=("Cherche des pages web (DuckDuckGo) et retourne titre, "
-                     "lien et extrait. À utiliser pour une information externe."),
+        description=("Cherche sur internet (DuckDuckGo) et retourne titre, lien et "
+                     "extrait. À utiliser pour une actualité, une information récente, "
+                     "une dernière version ou toute recherche sur le web. "
+                     "Exemple : query=\"dernière version de Python\"."),
         parameters=SCHEMA({
             "query": str_prop("Mots-clés de la recherche"),
             "max_results": int_prop("Nombre de résultats (1 à 10, défaut 5)", 5),

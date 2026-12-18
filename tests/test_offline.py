@@ -71,6 +71,13 @@ check("catégorie web ajoutée",
       "web" in router.tool_categories("cherche python sur le web"))
 check("pas de web sur recherche locale",
       "web" not in router.tool_categories("cherche num_ctx dans le projet"))
+check("dernière version -> web",
+      "web" in router.tool_categories(
+          "quelle est la derniere version de chatGPT sortie à ce jour(fait une recherche)"))
+check("sans accent -> web",
+      "web" in router.tool_categories("derniere version de chatgpt a ce jour"))
+check("exemples dans le prompt",
+      '"query": "dernière version de Python"' in config.SYSTEM_TASK_TEMPLATE)
 parser = _ResultParser()
 parser.feed('<a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com">'
             'Titre &amp; test</a><a class="result__snippet">Un <b>extrait</b></a>')

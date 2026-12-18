@@ -349,7 +349,18 @@ class Agent:
         tokens = re.findall(r"\b\d+(?:\.\d+)+\b|\b\d{2,}\b", text)
         tokens += re.findall(r"\b[a-z0-9-]+\.(?:org|com|net|fr|io|dev|ai|gov|edu)\b",
                              text, re.I)
-        return [t for t in dict.fromkeys(tokens) if t.lower() not in source]
+        # Noms de modèles ou versions à un seul chiffre : « GPT-4 ».
+        tokens += re.findall(
+            r"\b(?:gpt|chatgpt|claude|gemini|llama|qwen|python|version|v)[-\s]?"
+            r"(\d+(?:\.\d+)?)\b", text, re.I)
+
+        def present(token: str) -> bool:
+            if re.fullmatch(r"\d+(?:\.\d+)?", token):
+                pattern = r"(?<![\d.])" + re.escape(token) + r"(?![\d.])"
+                return re.search(pattern, source) is not None
+            return token.lower() in source
+
+        return [t for t in dict.fromkeys(tokens) if not present(t)]
 
     @staticmethod
     def _raw_results(notes: list[tuple[str, str]]) -> str:

@@ -360,9 +360,10 @@ def undo_last(ctx: ToolContext, path: str) -> str:
 def register(registry) -> None:
     registry.register(Tool(
         name="write_file",
-        description=("Crée un fichier. Pour modifier un fichier existant, préfère "
-                     "str_replace : un écrasement complet est refusé s'il raccourcit "
-                     "beaucoup le fichier, sauf avec force=true."),
+        description=("Crée un nouveau fichier avec son contenu complet. Pour modifier "
+                     "un fichier existant, préfère str_replace : un écrasement complet "
+                     "est refusé s'il raccourcit beaucoup le fichier, sauf avec "
+                     "force=true. Exemple : path=\"note.txt\", content=\"hello\"."),
         parameters=SCHEMA({
             "path": str_prop("Chemin relatif du fichier"),
             "content": str_prop("Contenu complet du fichier"),
@@ -372,8 +373,10 @@ def register(registry) -> None:
 
     registry.register(Tool(
         name="str_replace",
-        description=("Remplace une chaîne exacte dans un fichier déjà lu. "
-                     "old_string doit être unique et faire au moins 4 caractères."),
+        description=("Remplace un texte exact par un autre dans un fichier déjà lu. "
+                     "À utiliser pour « remplace X par Y ». old_string doit être "
+                     "unique et faire au moins 4 caractères. Exemple : path=\"a.py\", "
+                     "old_string=\"x = 1\", new_string=\"x = 2\"."),
         parameters=SCHEMA({
             "path": str_prop("Chemin relatif du fichier"),
             "old_string": str_prop("Texte exact à remplacer, avec assez de contexte pour être unique"),
@@ -384,7 +387,7 @@ def register(registry) -> None:
 
     registry.register(Tool(
         name="insert_lines",
-        description="Insère des lignes à une position donnée dans un fichier existant.",
+        description="Insère des lignes à un numéro de ligne précis dans un fichier existant déjà lu.",
         parameters=SCHEMA({
             "path": str_prop("Chemin relatif du fichier"),
             "line_number": int_prop("Numéro de ligne avant laquelle insérer (1 = début)"),
@@ -394,7 +397,7 @@ def register(registry) -> None:
 
     registry.register(Tool(
         name="apply_patch",
-        description="Applique un diff unifié simple (+/-) à un fichier existant.",
+        description="Applique un diff unifié simple (+/-) à un fichier existant déjà lu.",
         parameters=SCHEMA({
             "path": str_prop("Chemin relatif du fichier"),
             "diff": str_prop("Diff au format unifié"),
@@ -404,7 +407,8 @@ def register(registry) -> None:
     registry.register(Tool(
         name="show_lines",
         description=("Affiche des lignes numérotées d'un fichier (30 lignes par défaut, "
-                     "60 maximum). À utiliser avant toute édition ciblée."),
+                     "60 maximum). À utiliser avant toute édition par numéro de ligne. "
+                     "Exemple : path=\"main.py\"."),
         parameters=SCHEMA({
             "path": str_prop("Chemin relatif du fichier"),
             "start": int_prop("Première ligne à afficher (1 = début)", 1),
@@ -414,8 +418,9 @@ def register(registry) -> None:
 
     registry.register(Tool(
         name="insert_after",
-        description=("Insère des lignes autour d'une ligne existante, désignée par son "
-                     "texte exact. Pas de numéro de ligne à calculer."),
+        description=("Insère des lignes après (ou avant) une ligne existante, désignée "
+                     "par son texte exact. Pas de numéro de ligne à calculer. Exemple : "
+                     "path=\"a.py\", after=\"x = 1\", content=\"y = 2\"."),
         parameters=SCHEMA({
             "path": str_prop("Chemin relatif du fichier"),
             "after": str_prop("Texte exact d'une ligne existante du fichier"),
@@ -426,8 +431,8 @@ def register(registry) -> None:
 
     registry.register(Tool(
         name="replace_line",
-        description=("Remplace une ligne désignée par son numéro. La ligne peut "
-                     "devenir plusieurs lignes."),
+        description=("Remplace une ligne désignée par son numéro (voir show_lines). "
+                     "La ligne peut devenir plusieurs lignes."),
         parameters=SCHEMA({
             "path": str_prop("Chemin relatif du fichier"),
             "line": int_prop("Numéro de la ligne à remplacer (1 = première)"),
@@ -437,7 +442,7 @@ def register(registry) -> None:
 
     registry.register(Tool(
         name="delete_line",
-        description="Supprime une ligne désignée par son numéro.",
+        description="Supprime une ligne désignée par son numéro (voir show_lines).",
         parameters=SCHEMA({
             "path": str_prop("Chemin relatif du fichier"),
             "line": int_prop("Numéro de la ligne à supprimer"),
@@ -446,7 +451,8 @@ def register(registry) -> None:
 
     registry.register(Tool(
         name="undo_last",
-        description="Restaure la dernière sauvegarde d'un fichier : annule la dernière modification.",
+        description=("Annule la dernière modification d'un fichier en restaurant sa "
+                     "sauvegarde."),
         parameters=SCHEMA({"path": str_prop("Chemin relatif du fichier à restaurer")},
                           ["path"]),
         func=undo_last, category="tiny"))

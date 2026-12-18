@@ -110,7 +110,10 @@ def stop_process(ctx: ToolContext, pid: int) -> str:
 def register(registry) -> None:
     registry.register(Tool(
         name="run_terminal",
-        description="Exécute une commande shell dans le répertoire de travail et retourne sa sortie.",
+        description=("Exécute une commande shell et retourne sa sortie. À utiliser pour "
+                     "l'heure ou la date (command=\"date\"), le disque, les processus, "
+                     "les tests (python3 tests/test_offline.py). Ne pas utiliser pour "
+                     "chercher sur internet ni pour lire un fichier."),
         parameters=SCHEMA({
             "command": str_prop("Commande shell à exécuter"),
             "timeout": int_prop(f"Délai maximum en secondes (défaut {int(config.CMD_TIMEOUT)})"),
@@ -119,13 +122,15 @@ def register(registry) -> None:
 
     registry.register(Tool(
         name="run_background",
-        description="Lance une commande longue en arrière-plan et retourne un identifiant.",
+        description=("Lance une commande longue en arrière-plan (serveur, script lent) "
+                     "et retourne son identifiant pid."),
         parameters=SCHEMA({"command": str_prop("Commande shell à lancer")}, ["command"]),
         func=run_background, category="extra"))
 
     registry.register(Tool(
         name="read_process",
-        description="Lit la sortie récente d'un processus lancé en arrière-plan.",
+        description=("Lit la sortie récente d'un processus lancé par run_background. "
+                     "Exemple : pid=1."),
         parameters=SCHEMA({
             "pid": int_prop("Identifiant retourné par run_background"),
             "max_lines": int_prop("Nombre de lignes à lire", 100),
@@ -134,6 +139,6 @@ def register(registry) -> None:
 
     registry.register(Tool(
         name="stop_process",
-        description="Arrête un processus lancé en arrière-plan.",
+        description="Arrête un processus lancé par run_background. Exemple : pid=1.",
         parameters=SCHEMA({"pid": int_prop("Identifiant du processus")}, ["pid"]),
         func=stop_process, category="extra"))

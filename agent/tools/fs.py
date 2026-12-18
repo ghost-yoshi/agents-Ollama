@@ -114,7 +114,8 @@ def code_search(ctx: ToolContext, pattern: str, path: str = ".",
 def register(registry) -> None:
     registry.register(Tool(
         name="read_file",
-        description="Lit un fichier texte du répertoire de travail. Retourne les lignes demandées.",
+        description=("Lit un fichier texte du projet. À utiliser pour voir le contenu d'un "
+                     "fichier avant de le modifier. Exemple : path=\"main.py\"."),
         parameters=SCHEMA({
             "path": str_prop("Chemin relatif du fichier"),
             "offset": int_prop("Première ligne à lire (0 = début)", 0),
@@ -124,7 +125,8 @@ def register(registry) -> None:
 
     registry.register(Tool(
         name="list_dir",
-        description="Liste les entrées d'un répertoire du répertoire de travail.",
+        description=("Liste les fichiers et dossiers d'un répertoire. À utiliser pour "
+                     "« liste les fichiers ». Exemple : path=\".\"."),
         parameters=SCHEMA({
             "path": str_prop("Chemin relatif du répertoire ('.' par défaut)"),
             "recursive": bool_prop("Lister récursivement", False),
@@ -133,7 +135,9 @@ def register(registry) -> None:
 
     registry.register(Tool(
         name="code_search",
-        description="Cherche une expression régulière dans les fichiers du projet et retourne les lignes trouvées.",
+        description=("Cherche un texte ou une expression régulière dans les fichiers du "
+                     "projet. À utiliser pour trouver où est défini un mot ou une "
+                     "fonction. Exemple : pattern=\"ask_user\"."),
         parameters=SCHEMA({
             "pattern": str_prop("Expression régulière à chercher"),
             "path": str_prop("Répertoire de départ ('.' par défaut)"),
@@ -144,7 +148,8 @@ def register(registry) -> None:
 
     registry.register(Tool(
         name="glob",
-        description="Liste les fichiers dont le chemin correspond à un motif glob.",
+        description=("Liste les fichiers dont le nom correspond à un motif. "
+                     "Exemple : pattern=\"**/*.py\"."),
         parameters=SCHEMA({"pattern": str_prop("Motif glob, par exemple '**/*.py'")},
                           ["pattern"]),
         func=glob_files, category="extra"))

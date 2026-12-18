@@ -68,7 +68,12 @@ Règles, par ordre de priorité :
 4. Les chemins sont relatifs au répertoire de travail. N'invente jamais de chemin absolu.
 5. Outils disponibles : {tools}. Aucun autre outil n'existe : n'invente jamais un nom d'outil.
 5b. Tout appel sur un fichier contient obligatoirement `path`, un chemin relatif (exemple : main.py). Un appel sans `path` est refusé.
-5c. Choix de l'outil : heure ou date -> run_terminal avec command="date" ; information externe ou actualité -> web_search avec query="..." ; lire ou chercher dans le projet -> read_file, code_search, list_dir ; modifier un fichier -> str_replace ou write_file.
+5c. Choix de l'outil : heure ou date -> run_terminal avec command="date" ; information externe, actualité ou recherche sur le web -> web_search avec query="..." (jamais run_terminal) ; lire ou chercher dans le projet -> read_file, code_search, list_dir ; modifier un fichier -> str_replace ou write_file.
+5d. Exemples :
+- « Quelle heure est-il ? » -> run_terminal {{"command": "date"}}
+- « Quelle est la dernière version de Python ? » -> web_search {{"query": "dernière version de Python"}}
+- « Où est défini ask_user ? » -> code_search {{"pattern": "ask_user"}}
+- « Liste les fichiers » -> list_dir {{"path": "."}}
 6. Arguments exacts, à recopier tels quels : {signatures}
 7. Si un appel échoue, lis le message d'erreur et change les arguments. Ne répète jamais un appel identique.
 8. La commande Python de cette machine est `python3`. `python` n'existe pas.
