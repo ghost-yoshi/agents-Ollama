@@ -123,6 +123,22 @@ with tempfile.TemporaryDirectory() as tmp:
     check("réponse fondée conservée",
           result.content.startswith("La version est Python 3.13"))
 
+    print("== affichage des étapes ==")
+    events: list[str] = []
+    client = FakeClient([reply(calls=[ToolCall("read_file", {"path": "b.txt"})]),
+                         reply("fini"), reply("La version est Python 3.13 (python.org).")])
+    logger = Logger(root / "progress.log")
+    ctx = ToolContext(cwd=root, logger=logger, interactive=False, auto_approve=True)
+    agent = Agent(client=client, registry=build_registry(), cwd=root, logger=logger,
+                  context=ctx, expose=CORE_TOOLS, planner_mode="never", max_steps=6,
+                  progress=events.append)
+    agent.handle("lis b.txt et dis la version")
+    joined = "\n".join(events)
+    check("étape d'analyse affichée", "Étape 1/" in joined)
+    check("appel d'outil affiché", "read_file" in joined)
+    check("résultat d'outil affiché", "✅" in joined)
+    check("rédaction affichée", "Rédaction de la réponse" in joined)
+
 print()
 if FAILS:
     print(f"{len(FAILS)} échec(s) : {FAILS}")

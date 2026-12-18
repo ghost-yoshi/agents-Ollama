@@ -14,9 +14,24 @@ from agent.models import OllamaClient, OllamaError
 from agent.tools import (CORE_TOOLS, PATCH_TOOLS, TINY_TOOLS, ToolContext,
                          build_registry)
 
-BANNER = """Agent de codage local — executor={executor} planner={planner}
+BANNER = """Agent de codage local — modèle={executor} (planner={planner})
 Répertoire : {cwd}
 Commandes : /exit, /chat <msg> (force la conversation), /tools, /todos, /log"""
+
+
+def show_progress(text: str) -> None:
+    print(text, flush=True)
+
+
+def meta_line(result) -> str:
+    meta = f"  [mode={result.mode} étapes={result.steps}"
+    if result.tool_calls:
+        meta += f" outils={','.join(result.tool_calls)}"
+    if result.used_fallback:
+        meta += " fallback=oui"
+    if result.truncated:
+        meta += " contexte=tronqué"
+    return meta + "]"
 
 
 def build_agent(args: argparse.Namespace, logger: Logger) -> Agent:
@@ -139,14 +154,7 @@ def repl(agent: Agent) -> None:
         history.extend([{"role": "user", "content": line},
                         {"role": "assistant", "content": result.content}])
         del history[:-4]
-        meta = f"  [mode={result.mode} étapes={result.steps}"
-        if result.tool_calls:
-            meta += f" outils={','.join(result.tool_calls)}"
-        if result.used_fallback:
-            meta += " fallback=oui"
-        if result.truncated:
-            meta += " contexte=tronqué"
-        print(meta + "]")
+        print(meta_line(result))
 
 
 def main() -> int:
@@ -176,11 +184,14 @@ def main() -> int:
 
     logger = Logger(config.LOG_FILE, verbose=args.verbose)
     agent = build_agent(args, logger)
+    agent.progress = show_progress
 
     try:
         if args.prompt:
+            print(f"Vous : {' '.join(args.prompt)}\n", flush=True)
             result = agent.handle(" ".join(args.prompt))
-            print(result.content)
+            print("\n" + result.content)
+            print(meta_line(result))
             return 0 if "ERREUR" not in result.content[:20] else 1
         repl(agent)
     except OllamaError as exc:

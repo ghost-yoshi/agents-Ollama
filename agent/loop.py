@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from . import config, fallback, router
 from .context import compactor, window
@@ -59,7 +59,9 @@ class Agent:
         expose: list[str] | None = None,
         planner_mode: str = "auto",   # auto | always | never
         max_steps: int = config.MAX_STEPS,
+        progress: Callable[[str], None] | None = None,
     ) -> None:
+        self.progress = progress
         self.client = client
         self.registry = registry
         self.cwd = cwd
@@ -72,6 +74,15 @@ class Agent:
         self.max_steps = max_steps
 
     # -- helpers -----------------------------------------------------------
+    def _emit(self, text: str) -> None:
+        """Affiche une étape en direct si un affichage est branché."""
+        if self.progress is None:
+            return
+        try:
+            self.progress(text)
+        except Exception:
+            pass
+
     def _signatures(self, names: list[str] | None = None) -> str:
         """Rappel compact des arguments, que les petits modèles suivent mieux
         que les schémas JSON complets."""
@@ -141,6 +152,7 @@ class Agent:
         self.logger.event("TURN", mode=mode, input=user_message[:200])
 
         if mode == "chat":
+            self._emit("💬 Réponse directe…")
             messages = [{"role": "system", "content": config.SYSTEM_CHAT}]
             messages += (history or [])[-config.KEEP_LAST_TURNS * 2:]
             messages.append({"role": "user", "content": user_message})
@@ -149,6 +161,9 @@ class Agent:
                                  response.eval_count, response.content)
             return TurnResult(mode="chat", content=response.content or "(réponse vide)")
 
+        if (self.planner_mode == "always" or
+                (self.planner_mode == "auto" and router.should_plan(user_message))):
+            self._emit("🗺️ Planification de la tâche…")
         plan = self._plan(user_message)
         # Un 3B se trompe d'outil quand la liste est longue : on ne lui donne
         # que les familles utiles à cette demande (voir router.tool_categories).
@@ -156,6 +171,9 @@ class Agent:
         expose = tools_for(categories, self.expose)
         self.logger.event("TOOLSET", categories=",".join(sorted(categories)),
                           tools=",".join(expose))
+        self._emit("🧭 Mode tâche — outils : " + ", ".join(expose))
+        if plan:
+            self._emit("🗺️ Plan :\n" + "\n".join("   " + l for l in plan.splitlines()))
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": self._system_task(plan, expose)},
         ]
@@ -187,6 +205,7 @@ class Agent:
                 truncated = True
                 messages = self._maybe_compact(messages)
 
+            self._emit(f"🤔 Étape {step}/{self.max_steps} : analyse…")
             response = self.client.chat(self.executor_model, messages, tools=definitions)
             self.logger.response(self.executor_model, response.wall_s,
                                  response.eval_count, response.content)
@@ -231,6 +250,7 @@ class Agent:
             stop_reason = ""
             for call in calls[: config.MAX_CALLS_PER_TURN]:
                 signature = call.name + ":" + repr(sorted(call.arguments.items()))
+                self._emit(f"🔧 {call.name} {call.arguments}")
                 self.logger.tool_call(call.name, call.arguments)
 
                 if signature in refused:
@@ -238,6 +258,7 @@ class Agent:
                               "l'utilisateur. Ne la redemande pas : propose autre "
                               "chose ou réponds en texte.")
                     ok = False
+                    self._emit("   ⛔ commande déjà refusée, ignorée")
                     self.logger.tool_result(call.name, False, result)
                     messages.append({"role": "tool", "content": result,
                                      "tool_name": call.name})
@@ -249,6 +270,7 @@ class Agent:
                     result = ("APPEL DÉJÀ EFFECTUÉ : aucun nouvel appel lancé. "
                               f"Résultat précédent : {previous}\n"
                               "Utilise ce résultat ou réponds à l'utilisateur.")
+                    self._emit("   🔁 appel identique déjà fait, ignoré")
                     self.logger.event("REPEATED_CALL", tool=call.name,
                                       count=repetitions)
                     self.logger.tool_result(call.name, False, result)
@@ -265,6 +287,7 @@ class Agent:
                               f"{failure_counts[signature]} fois. "
                               "Change les arguments ou choisis un autre outil.")
                     ok = False
+                    self._emit("   ❌ appel déjà en échec, ignoré")
                     self.logger.tool_result(call.name, False, result)
                     messages.append({"role": "tool", "content": result,
                                      "tool_name": call.name})
@@ -288,6 +311,7 @@ class Agent:
                     failure_counts[signature] = failure_counts.get(signature, 0) + 1
                     distinct_failures.add(signature)
 
+                self._emit(f"   {'✅' if ok else '❌'} " + result[:160].replace("\n", " ⏎ "))
                 self.logger.tool_result(call.name, ok, result)
                 executed.append(call.name)
                 tool_notes.append((call.name, result))
@@ -337,6 +361,7 @@ class Agent:
     def _synthesize(self, question: str, notes: list[tuple[str, str]],
                     stop_reason: str = "", tools: list[str] | None = None) -> str:
         """Réponse finale : question + résultats d'outils, rien d'autre."""
+        self._emit("✍️ Rédaction de la réponse finale…")
         digest = "\n".join(f"- {name}: {text[:400]}" for name, text in notes[-8:])
         messages = [
             {"role": "system", "content": config.SYSTEM_SYNTH},
