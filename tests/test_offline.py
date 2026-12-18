@@ -56,6 +56,20 @@ for mode_list, label in ((CORE_TOOLS, "write"), (PATCH_TOOLS, "patch"),
     for hidden in ("undo_last", "run_background", "read_process", "stop_process"):
         check(f"{label}: {hidden} exposé", hidden in mode_list)
 
+print("== outils web ==")
+from agent.tools.web import _ResultParser, _clean_url
+check("catégorie web ajoutée",
+      "web" in router.tool_categories("cherche python sur le web"))
+check("pas de web sur recherche locale",
+      "web" not in router.tool_categories("cherche num_ctx dans le projet"))
+parser = _ResultParser()
+parser.feed('<a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com">'
+            'Titre &amp; test</a><a class="result__snippet">Un <b>extrait</b></a>')
+check("analyse résultat web", parser.items == [{
+    "href": "//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com",
+    "title": "Titre & test", "snippet": "Un extrait"}])
+check("lien redirigé décodé", _clean_url(parser.items[0]["href"]) == "https://example.com")
+
 print("== fallback ==")
 raw = '```json\n{"name": "read_file", "arguments": {"path": "a.txt"}}\n```'
 calls = fallback.parse(raw)

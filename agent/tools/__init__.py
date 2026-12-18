@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from . import edit, fs, meta, shell
+from . import edit, fs, meta, shell, web
 from .registry import Registry, ToolContext
 
 # Jeu exposé au modèle : 8 outils maximum (au-delà, un 3B-4B se trompe
@@ -10,7 +10,7 @@ from .registry import Registry, ToolContext
 CORE_TOOLS = [
     "read_file", "code_search", "write_file", "str_replace",
     "undo_last", "run_terminal", "run_background", "read_process",
-    "stop_process", "list_dir", "todo_write", "ask_user",
+    "stop_process", "list_dir", "todo_write", "ask_user", "web_search",
 ]
 
 # Variante sans `write_file` : un petit modèle ne sait pas produire un gros
@@ -19,7 +19,7 @@ CORE_TOOLS = [
 PATCH_TOOLS = [
     "read_file", "show_lines", "apply_patch", "insert_after", "insert_lines",
     "str_replace", "undo_last", "run_terminal", "run_background",
-    "read_process", "stop_process", "ask_user",
+    "read_process", "stop_process", "ask_user", "web_search",
 ]
 
 # Variante la plus petite possible : chaque appel ne demande qu'une ligne
@@ -28,7 +28,7 @@ PATCH_TOOLS = [
 TINY_TOOLS = [
     "read_file", "show_lines", "insert_after", "replace_line", "delete_line",
     "undo_last", "run_terminal", "run_background", "read_process",
-    "stop_process", "ask_user",
+    "stop_process", "ask_user", "web_search",
 ]
 
 # Familles d'outils, choisies selon la tâche : un 3B-4B se trompe d'outil
@@ -39,6 +39,7 @@ TOOL_GROUPS: dict[str, set[str]] = {
     "modify": {"write_file", "str_replace", "insert_lines", "apply_patch",
                "insert_after", "replace_line", "delete_line", "undo_last"},
     "exec": {"run_terminal", "run_background", "read_process", "stop_process"},
+    "web": {"web_search"},
     "plan": {"todo_write"},
 }
 # ask_user reste toujours disponible : poser une question n'écrit rien.
@@ -60,6 +61,6 @@ def tools_for(categories: set[str], expose: list[str]) -> list[str]:
 
 def build_registry() -> Registry:
     registry = Registry()
-    for module in (fs, edit, shell, meta):
+    for module in (fs, edit, shell, meta, web):
         module.register(registry)
     return registry

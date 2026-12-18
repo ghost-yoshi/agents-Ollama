@@ -35,6 +35,10 @@ MODIFY_WORDS = (
     "write", "create", "edit", "replace", "delete", "remove", "fix", "add",
     "update", "rename", "patch", "apply",
 )
+WEB_WORDS = (
+    "web", "internet", "google", "en ligne", "wikipedia", "actualités",
+    "actualites", "actualité", "actualite", "news", "site web",
+)
 EXEC_WORDS = (
     "exécute", "execute", "lance", "lancer", "installe", "compile", "teste",
     "tester", "vérifie", "verifie", "run", "exec", "build", "install", "test",
@@ -63,6 +67,8 @@ def tool_categories(text: str, want_plan: bool = False) -> set[str]:
         groups.add("modify")
     if _has_word(source, EXEC_WORDS):
         groups.add("exec")
+    if _has_word(source, WEB_WORDS):
+        groups.add("web")
     if want_plan:
         groups.add("plan")
     return groups
