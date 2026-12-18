@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from agent import fallback, router
+from agent import config, fallback, router
 from agent.safety import cmd_gate
 from agent.safety.path_jail import SecurityError, resolve_and_check
 from agent.safety.validate import coerce, validate_arguments
@@ -55,6 +55,15 @@ for mode_list, label in ((CORE_TOOLS, "write"), (PATCH_TOOLS, "patch"),
                          (TINY_TOOLS, "tiny")):
     for hidden in ("undo_last", "run_background", "read_process", "stop_process"):
         check(f"{label}: {hidden} exposé", hidden in mode_list)
+
+print("== autonomie de choix d'outil ==")
+check("heure -> catégorie exec",
+      "exec" in router.tool_categories("Quelle heure est-il ?"))
+check("date -> catégorie exec",
+      "exec" in router.tool_categories("On est quelle date aujourd'hui ?"))
+check("guide de choix dans le prompt",
+      "Choisis l'outil" in config.SYSTEM_TASK_TEMPLATE
+      or "Choix de l'outil" in config.SYSTEM_TASK_TEMPLATE)
 
 print("== outils web ==")
 from agent.tools.web import _ResultParser, _clean_url

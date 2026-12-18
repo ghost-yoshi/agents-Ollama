@@ -65,7 +65,7 @@ def tool_categories(text: str, want_plan: bool = False) -> set[str]:
     groups = {"read"}
     if _has_word(source, MODIFY_WORDS):
         groups.add("modify")
-    if _has_word(source, EXEC_WORDS):
+    if _has_word(source, EXEC_WORDS) or _SYSTEM_QUERY.search(source):
         groups.add("exec")
     if _has_word(source, WEB_WORDS):
         groups.add("web")
