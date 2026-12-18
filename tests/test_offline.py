@@ -49,6 +49,13 @@ check("plan seulement si demandé",
       "plan" not in router.tool_categories("lis main.py puis corrige")
       and "plan" in router.tool_categories("lis main.py puis corrige", want_plan=True))
 
+print("== outils exposés ==")
+from agent.tools import CORE_TOOLS, PATCH_TOOLS, TINY_TOOLS
+for mode_list, label in ((CORE_TOOLS, "write"), (PATCH_TOOLS, "patch"),
+                         (TINY_TOOLS, "tiny")):
+    for hidden in ("undo_last", "run_background", "read_process", "stop_process"):
+        check(f"{label}: {hidden} exposé", hidden in mode_list)
+
 print("== fallback ==")
 raw = '```json\n{"name": "read_file", "arguments": {"path": "a.txt"}}\n```'
 calls = fallback.parse(raw)

@@ -9,7 +9,8 @@ from .registry import Registry, ToolContext
 # d'outil ou hallucine les arguments : mesuré sur qwen3:4b et llama3.2:3b).
 CORE_TOOLS = [
     "read_file", "code_search", "write_file", "str_replace",
-    "run_terminal", "list_dir", "todo_write", "ask_user",
+    "undo_last", "run_terminal", "run_background", "read_process",
+    "stop_process", "list_dir", "todo_write", "ask_user",
 ]
 
 # Variante sans `write_file` : un petit modèle ne sait pas produire un gros
@@ -17,7 +18,8 @@ CORE_TOOLS = [
 # On expose à la place des outils d'édition ciblée.
 PATCH_TOOLS = [
     "read_file", "show_lines", "apply_patch", "insert_after", "insert_lines",
-    "str_replace", "run_terminal", "ask_user",
+    "str_replace", "undo_last", "run_terminal", "run_background",
+    "read_process", "stop_process", "ask_user",
 ]
 
 # Variante la plus petite possible : chaque appel ne demande qu'une ligne
@@ -25,7 +27,8 @@ PATCH_TOOLS = [
 # ligne, mais ne compte pas les lignes ni n'écrit un diff.
 TINY_TOOLS = [
     "read_file", "show_lines", "insert_after", "replace_line", "delete_line",
-    "undo_last", "run_terminal", "ask_user",
+    "undo_last", "run_terminal", "run_background", "read_process",
+    "stop_process", "ask_user",
 ]
 
 # Familles d'outils, choisies selon la tâche : un 3B-4B se trompe d'outil
