@@ -7,31 +7,19 @@ import argparse
 import sys
 from pathlib import Path
 
-from agent import config
+from agent import config, ui
 from agent.loop import Agent
 from agent.log import Logger
 from agent.models import OllamaClient, OllamaError
 from agent.tools import (CORE_TOOLS, PATCH_TOOLS, TINY_TOOLS, ToolContext,
                          build_registry)
 
-BANNER = """Agent de codage local — modèle={executor} (planner={planner})
-Répertoire : {cwd}
-Commandes : /exit, /chat <msg> (force la conversation), /tools, /todos, /log"""
-
-
 def show_progress(text: str) -> None:
-    print(text, flush=True)
+    ui.progress(text)
 
 
 def meta_line(result) -> str:
-    meta = f"  [mode={result.mode} étapes={result.steps}"
-    if result.tool_calls:
-        meta += f" outils={','.join(result.tool_calls)}"
-    if result.used_fallback:
-        meta += " fallback=oui"
-    if result.truncated:
-        meta += " contexte=tronqué"
-    return meta + "]"
+    return ui.meta_line(result)
 
 
 def build_agent(args: argparse.Namespace, logger: Logger) -> Agent:
@@ -81,11 +69,10 @@ def check(args: argparse.Namespace) -> int:
 def repl(agent: Agent) -> None:
     logger = agent.logger
     history: list[dict] = []
-    print(BANNER.format(executor=agent.executor_model, planner=agent.planner_model,
-                        cwd=agent.cwd))
+    print(ui.banner(agent.executor_model, agent.planner_model, str(agent.cwd)))
     while True:
         try:
-            line = input("\n> ").strip()
+            line = input("\n" + ui.prompt()).strip()
         except (EOFError, KeyboardInterrupt):
             print()
             break
@@ -133,7 +120,7 @@ def repl(agent: Agent) -> None:
             finally:
                 agent.planner_mode = saved
                 agent.executor_model = saved_model
-            print(f"\n{result.content}")
+            ui.answer(result.content)
             history.extend([{"role": "user", "content": line},
                             {"role": "assistant", "content": result.content}])
             del history[:-4]
@@ -142,13 +129,13 @@ def repl(agent: Agent) -> None:
         try:
             result = agent.handle(line, history)
         except OllamaError as exc:
-            print(f"\nErreur Ollama : {exc}")
+            ui.error(f"Erreur Ollama : {exc}")
             continue
         except KeyboardInterrupt:
-            print("\nInterrompu.")
+            print(ui.paint("\n  Interrompu.", ui.YELLOW))
             continue
 
-        print(f"\n{result.content}")
+        ui.answer(result.content)
         # Historique borné : deux tours au maximum, et jamais réinjecté dans une
         # tâche (seule la conversation l'utilise).
         history.extend([{"role": "user", "content": line},
@@ -188,14 +175,15 @@ def main() -> int:
 
     try:
         if args.prompt:
-            print(f"Vous : {' '.join(args.prompt)}\n", flush=True)
+            ui.user_message(" ".join(args.prompt))
+            print(flush=True)
             result = agent.handle(" ".join(args.prompt))
-            print("\n" + result.content)
+            ui.answer(result.content)
             print(meta_line(result))
             return 0 if "ERREUR" not in result.content[:20] else 1
         repl(agent)
     except OllamaError as exc:
-        print(f"Erreur Ollama : {exc}", file=sys.stderr)
+        ui.error(f"Erreur Ollama : {exc}")
         return 1
     return 0
 
