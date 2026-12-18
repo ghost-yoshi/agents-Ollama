@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -311,6 +312,28 @@ class Agent:
                           used_fallback, truncated)
 
     # -- synthèse ----------------------------------------------------------
+    @staticmethod
+    def _unsupported_claims(text: str, notes: list[tuple[str, str]],
+                            question: str = "") -> list[str]:
+        """Valeurs précises de la réponse absentes des résultats d'outils.
+
+        Un 3B invente une version (« Python 3.16 ») ou un numéro de ligne.
+        Versions, nombres à 2 chiffres et plus, et noms de domaine doivent
+        apparaître dans les résultats ou dans la question.
+        """
+        source = (question + "\n" + "\n".join(t for _, t in notes)).lower()
+        tokens = re.findall(r"\b\d+(?:\.\d+)+\b|\b\d{2,}\b", text)
+        tokens += re.findall(r"\b[a-z0-9-]+\.(?:org|com|net|fr|io|dev|ai|gov|edu)\b",
+                             text, re.I)
+        return [t for t in dict.fromkeys(tokens) if t.lower() not in source]
+
+    @staticmethod
+    def _raw_results(notes: list[tuple[str, str]]) -> str:
+        blocks = []
+        for name, text in notes[-4:]:
+            blocks.append(f"[{name}]\n{text[:1000]}")
+        return "\n\n".join(blocks) or "(aucun résultat d'outil)"
+
     def _synthesize(self, question: str, notes: list[tuple[str, str]],
                     stop_reason: str = "", tools: list[str] | None = None) -> str:
         """Réponse finale : question + résultats d'outils, rien d'autre."""
@@ -332,6 +355,14 @@ class Agent:
                     + ". Essaie une demande plus précise, ou donne un extrait de "
                     "fichier pour un remplacement exact."
                     + (f" Cause probable : {stop_reason}." if stop_reason else ""))
+            return text
+        unsupported = self._unsupported_claims(text, notes, question)
+        if unsupported and notes:
+            self.logger.event("SYNTH_UNGROUNDED", claims=",".join(unsupported[:5]),
+                              answer=text[:200])
+            return ("Le modèle a produit une réponse qui ne correspond pas aux "
+                    "résultats d'outils ; voici le résultat brut :\n\n"
+                    + self._raw_results(notes))
         return text
 
     # -- compaction --------------------------------------------------------

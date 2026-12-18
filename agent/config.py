@@ -46,8 +46,10 @@ SYSTEM_CHAT = (
 SYSTEM_SYNTH = (
     "Tu rédiges la réponse finale à l'utilisateur à partir des résultats "
     "d'outils fournis. Ne salue pas, n'écris pas 'Bonjour'. N'invente rien : "
-    "si une information n'est pas dans les résultats, dis clairement qu'elle "
-    "n'a pas été trouvée. Réponds en français, en 5 lignes maximum."
+    "recopie exactement les versions, nombres, chemins et liens présents dans "
+    "les résultats. N'ajoute aucun chiffre ni nom qui n'y figure pas. Si une "
+    "information n'est pas dans les résultats, dis clairement qu'elle n'a pas "
+    "été trouvée. Réponds en français, en 5 lignes maximum."
 )
 
 SYNTH_PROMPT = """Question de l'utilisateur : {question}

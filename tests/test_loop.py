@@ -106,6 +106,23 @@ with tempfile.TemporaryDirectory() as tmp:
     check("question fournie", "lis a.txt" in str(final["messages"]))
     check("réponse finale reprise", result.content.startswith("Le fichier"))
 
+    print("== réponse non fondée sur les résultats ==")
+    (root / "b.txt").write_text("Python 3.13 sur python.org\n", encoding="utf-8")
+    client = FakeClient([reply(calls=[ToolCall("read_file", {"path": "b.txt"})]),
+                         reply("Python 3.16"), reply("Python 3.16 est la dernière version.")])
+    agent = make_agent(root, client, interactive=False, auto_approve=True)
+    result = agent.handle("lis b.txt et dis la version")
+    check("version inventée détectée",
+          "ne correspond pas aux résultats" in result.content)
+    check("résultat brut affiché", "Python 3.13" in result.content)
+    check("version inventée absente", "3.16" not in result.content)
+    client = FakeClient([reply(calls=[ToolCall("read_file", {"path": "b.txt"})]),
+                         reply("ok"), reply("La version est Python 3.13 (python.org).")])
+    agent = make_agent(root, client, interactive=False, auto_approve=True)
+    result = agent.handle("lis b.txt et dis la version")
+    check("réponse fondée conservée",
+          result.content.startswith("La version est Python 3.13"))
+
 print()
 if FAILS:
     print(f"{len(FAILS)} échec(s) : {FAILS}")
