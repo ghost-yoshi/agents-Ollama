@@ -143,6 +143,46 @@ with tempfile.TemporaryDirectory() as tmp:
     out = call("todo_write", todos=[{"text": "étape 1", "status": "done"}])
     check("todo enregistrée", "[x]" in out and len(ctx.todos) == 1)
 
+print("== schémas et fonctions cohérents ==")
+import inspect
+from agent.safety.validate import example_call, validate_arguments
+
+for name in registry.names():
+    tool = registry.get(name)
+    sig = inspect.signature(tool.func)
+    params = {p for p in sig.parameters
+              if p not in ("ctx", "context") and
+              sig.parameters[p].kind in (inspect.Parameter.POSITIONAL_OR_KEYWORD,
+                                         inspect.Parameter.KEYWORD_ONLY)}
+    props = set((tool.parameters.get("properties") or {}).keys())
+    check(f"{name}: signature == schéma", params == props)
+    example = example_call(name, tool.parameters)
+    import json
+    payload = json.loads(example[example.index("(") + 1:-1])
+    try:
+        validate_arguments(tool.parameters, payload, name)
+        ok = True
+    except SecurityError:
+        ok = False
+    check(f"{name}: exemple valide", ok)
+
+schema_demo = {"type": "object", "properties": {"path": {"type": "string"}},
+               "required": ["path"], "additionalProperties": False}
+try:
+    validate_arguments(schema_demo, {}, "read_file")
+    msg = ""
+except SecurityError as exc:
+    msg = str(exc)
+check("message dit paramètre obligatoire manquant",
+      "paramètre obligatoire manquant: path" in msg)
+check("message donne un exemple valide", "Exemple valide: read_file(" in msg)
+try:
+    validate_arguments(schema_demo, {"path": "a", "x": 1}, "read_file")
+    msg = ""
+except SecurityError as exc:
+    msg = str(exc)
+check("message dit argument inconnu", "argument inconnu: x" in msg)
+
 print()
 if FAILS:
     print(f"{len(FAILS)} échec(s) : {FAILS}")

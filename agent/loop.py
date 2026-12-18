@@ -123,7 +123,7 @@ class Agent:
                 f"outil inconnu ou indisponible pour cette tâche: {call.name}. "
                 f"Outils disponibles: {', '.join(names)}")
         arguments = coerce(call.arguments or {}, tool.parameters)
-        validate_arguments(tool.parameters, arguments)
+        validate_arguments(tool.parameters, arguments, tool.name)
         return tool.func(self.context, **arguments)
 
     def _assistant_message(self, response: ChatResponse, calls: list[ToolCall],
