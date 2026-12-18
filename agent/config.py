@@ -7,8 +7,8 @@ from pathlib import Path
 
 # --- Ollama ---------------------------------------------------------------
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
-PLANNER_MODEL = os.environ.get("AGENT_PLANNER", "qwen3:4b")
-EXECUTOR_MODEL = os.environ.get("AGENT_EXECUTOR", "llama3.2:3b")
+PLANNER_MODEL = os.environ.get("AGENT_PLANNER", "qwen2.5-coder:3b")
+EXECUTOR_MODEL = os.environ.get("AGENT_EXECUTOR", "qwen2.5-coder:3b")
 
 # --- Paramètres d'inférence (voir cahier des charges §2.4) ----------------
 NUM_CTX = int(os.environ.get("AGENT_NUM_CTX", "8192"))
