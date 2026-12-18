@@ -103,7 +103,9 @@ _CALL_PREFIX = re.compile(r"^\s*[/!>]\S")
 _SYSTEM_QUERY = re.compile(
     r"\b(heure|date|aujourd'hui|maintenant|fuseau|uptime|espace disque|"
     r"disque|ram|mémoire utilisée|memoire utilisee|cpu|processus|version de|"
-    r"quel jour|combien de fichiers|git (status|log|diff))\b", re.I)
+    r"quel jour|combien de fichiers|git (status|log|diff)|"
+    r"chemin absolu|répertoire courant|repertoire courant|"
+    r"répertoire de travail|repertoire de travail|pwd|cwd)\b", re.I)
 
 
 def classify(message: str) -> str:

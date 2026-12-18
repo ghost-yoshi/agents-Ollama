@@ -96,6 +96,10 @@ check("JSON nu avec 'parameters'", calls and calls[0].name == "date")
 calls = fallback.parse('{"tool_calls": [{"name": "run_terminal", "arguments": {"command": "ls"}}]}')
 check("forme tool_calls", len(calls) == 1 and calls[0].name == "run_terminal")
 check("texte sans appel -> []", fallback.parse("Bonjour, je vais bien.") == [])
+check("nom d'outil sans guillemets réparé",
+      (lambda c: len(c) == 1 and c[0].name == "read_file"
+       and c[0].arguments.get("path") == "requirements.txt")(
+          fallback.parse('{"name": read_file, "arguments": {"path": "requirements.txt"}}')))
 check("prose autour du JSON", len(fallback.parse('Je vérifie. {"name":"read_file","arguments":{"path":"x"}} Merci.')) == 1)
 
 from agent.loop import _invalid_call_attempt

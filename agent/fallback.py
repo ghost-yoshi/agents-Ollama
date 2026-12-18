@@ -86,11 +86,23 @@ def _candidate_calls(obj: Any) -> list[ToolCall]:
     return [ToolCall(name=name.strip(), arguments=arguments)]
 
 
+# qwen2.5-coder écrit parfois le nom d'outil sans guillemets :
+# `{"name": read_file, "arguments": ...}`. JSON invalide, mais sans ambiguïté.
+_UNQUOTED_NAME = re.compile(r'("(?:name|tool|tool_name)"\s*:\s*)([A-Za-z_][\w.-]*)')
+
+
+def _repair(blob: str) -> str:
+    return _UNQUOTED_NAME.sub(r'\1"\2"', blob)
+
+
 def _decode(blob: str) -> list[ToolCall]:
     try:
         obj = json.loads(blob)
     except json.JSONDecodeError:
-        return []
+        try:
+            obj = json.loads(_repair(blob))
+        except json.JSONDecodeError:
+            return []
     return _candidate_calls(obj)
 
 

@@ -43,7 +43,10 @@ TOOL_GROUPS: dict[str, set[str]] = {
     "plan": {"todo_write"},
 }
 # ask_user reste toujours disponible : poser une question n'écrit rien.
-ALWAYS_TOOLS = {"ask_user"}
+# run_terminal l'est aussi : le modèle doit pouvoir lancer pwd, date, cat, etc.
+# même quand le routeur n'a pas reconnu de mot-clé d'exécution (mesuré :
+# chemin absolu + liste -> run_terminal absent, le modèle hallucinait un chemin).
+ALWAYS_TOOLS = {"ask_user", "run_terminal"}
 
 __all__ = ["build_registry", "ToolContext", "Registry", "CORE_TOOLS",
            "PATCH_TOOLS", "TINY_TOOLS", "TOOL_GROUPS", "ALWAYS_TOOLS",

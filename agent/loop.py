@@ -101,7 +101,7 @@ class Agent:
         names = tools or self.expose
         system = config.SYSTEM_TASK_TEMPLATE.format(
             tools=", ".join(names), signatures=self._signatures(names),
-            plan=plan or "(aucun plan)")
+            plan=plan or "(aucun plan)", cwd=str(self.cwd.resolve()))
         if (any(tag in self.executor_model.lower() for tag in config.NO_THINK_MODELS)
                 and config.NO_THINK_MARKER):
             # Mesuré : le marqueur /no_think est sans effet via l'API Ollama
@@ -237,6 +237,21 @@ class Agent:
                     stop_reason = "appels d'outils mal formés (JSON invalide)"
                     break
                 if text:
+                    # Après un appel mal formé, un 3B recopie parfois la demande
+                    # au lieu d'appeler l'outil : on lui redemande une fois.
+                    if (not executed and malformed_attempts
+                            and malformed_attempts < 2
+                            and text.strip().lower()
+                            == user_message.strip().lower()):
+                        malformed_attempts += 1
+                        messages.append({"role": "assistant", "content": text})
+                        messages.append({
+                            "role": "user",
+                            "content": "N'écris pas la demande. Appelle l'outil "
+                                       "nécessaire (exemple : read_file avec "
+                                       "path=\"requirements.txt\") en JSON valide, "
+                                       "avec le nom de l'outil entre guillemets."})
+                        continue
                     if not executed:
                         return TurnResult("task", text, step, executed,
                                           used_fallback, truncated)
@@ -317,7 +332,10 @@ class Agent:
                 tool_notes.append((call.name, result))
                 if ok:
                     executed_cache.setdefault(signature, result[:400])
-                messages.append({"role": "tool", "content": result,
+                hint = ("\n\nRAPPEL: si ce résultat contient toute la réponse "
+                        "demandée, réponds maintenant en texte, sans nouvel "
+                        "appel d'outil. Sinon, traite la partie restante.") if ok else ""
+                messages.append({"role": "tool", "content": result + hint,
                                  "tool_name": call.name})
 
             if force_final:
